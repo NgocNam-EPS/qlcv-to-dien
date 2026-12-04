@@ -325,7 +325,7 @@ function closeModal(){const m=document.getElementById('modal');m.classList.remov
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 /* ================= ĐIỀU HƯỚNG ================= */
-const TABS=[['dash','Tổng quan'],['tasks','Công tác trọng tâm'],['week','Báo cáo tuần'],['plan','Lập kế hoạch'],['ot','Thêm giờ'],['sch','Lịch làm việc - Công tác'],['emu','Xét thi đua'],['settings','Thành viên & Cài đặt']];
+const TABS=[['dash','Tổng quan'],['tasks','Công tác thực hiện trong Tuần'],['week','Báo cáo tuần'],['plan','Lập kế hoạch'],['ot','Thêm giờ'],['sch','Lịch làm việc - Công tác'],['emu','Xét thi đua'],['settings','Thành viên & Cài đặt']];
 function go(t){ui.tab=t;render();window.scrollTo(0,0)}
 function render(){
  document.getElementById('nav').innerHTML=TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
@@ -424,7 +424,7 @@ function vTasks(){
   <button class="btn" onclick="copyTasks()" title="Chép công tác chưa xong của năm trước sang năm đang chọn">Chuyển tiếp từ năm trước</button>
   <button class="btn" onclick="xlsTasks()">Xuất Excel</button><button class="btn" onclick="print()">In</button>
   <button class="btn p" onclick="editTask()">+ Thêm công tác</button></div>
- <div class="tw"><table><tr><th class="c">TT</th><th>Công tác trọng tâm</th><th>Chủ trì / Phối hợp</th><th>Thời hạn</th><th>Tiến độ</th><th>Trạng thái</th><th>Tình hình triển khai gần nhất</th><th>Kết quả</th><th class="noprint"></th></tr>
+ <div class="tw"><table><tr><th class="c">TT</th><th>Công tác thực hiện trong Tuần</th><th>Chủ trì / Phối hợp</th><th>Thời hạn</th><th>Tiến độ</th><th>Trạng thái</th><th>Tình hình triển khai gần nhất</th><th>Kết quả</th><th class="noprint"></th></tr>
  ${(()=>{let i=-1;return grpBuckets(ts,ui.tGrp).map(B=>`<tr class="grow"><td colspan="9">${esc(B.label)} <span class="mut">(${B.items.length} công tác)</span></td></tr>`+B.items.map(t=>{i++;const u=lastUpd(t);return `<tr><td class="c">${i+1}</td>
   <td><a href="#" onclick="viewTask('${t.id}');return false"><b>${esc(t.name)}</b></a>${t.content?`<div class="mut">${nl(t.content).slice(0,300)}</div>`:''}</td>
   <td><b>${esc(mName(t.lead))}</b>${(t.support||[]).length||t.others?`<div class="mut">${esc([...(t.support||[]).map(mName),t.others].filter(Boolean).join(', '))}</div>`:''}</td>
