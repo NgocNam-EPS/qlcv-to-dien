@@ -292,7 +292,7 @@ const mName=id=>mById(id)?.name||'(đã xóa)';
 const activeMembers=()=>db.members.filter(m=>m.active);
 const memberOpts=(blank)=>[...(blank?[['',blank]]:[]),...activeMembers().map(m=>[m.id,m.name])];
 
-const ui={tab:'dash',tYear:String(THIS_YEAR),tMem:'',tSt:'',tQ:'',oMonth:THIS_MONTH,oMem:'',sMonth:THIS_MONTH,sYear:String(THIS_YEAR),eMonth:THIS_MONTH,eYear:String(THIS_YEAR),oYear:String(THIS_YEAR)};
+const ui={tab:'dash',tYear:String(THIS_YEAR),tMem:'',tSt:'',tQ:'',tScope:'wk',oMonth:THIS_MONTH,oMem:'',sMonth:THIS_MONTH,sYear:String(THIS_YEAR),eMonth:THIS_MONTH,eYear:String(THIS_YEAR),oYear:String(THIS_YEAR)};
 
 /* ================= FORM + MODAL ================= */
 function fieldHtml(f,v){
@@ -398,8 +398,10 @@ function viewTask(id){
  null,{wide:true,extra:`<button class="btn p" onclick="closeModal();updTask('${t.id}')">+ Cập nhật tình hình</button><button class="btn" onclick="closeModal();editTask('${t.id}')">Sửa</button>`});
 }
 function delUpd(tid,uidv){if(!confirm('Xóa dòng cập nhật này?'))return;const t=db.tasks.find(x=>x.id===tid);t.updates=t.updates.filter(u=>u.id!==uidv);save();viewTask(tid);render()}
-function filteredTasks(){const q=ui.tQ.toLowerCase();return db.tasks.filter(t=>String(t.year)===ui.tYear&&(!ui.tMem||t.lead===ui.tMem||(t.support||[]).includes(ui.tMem))&&(!ui.tSt||tState(t)===ui.tSt)&&(!ui.tGrp||(t.group||'')===ui.tGrp)
+function filteredTasks(){const q=ui.tQ.toLowerCase();return db.tasks.filter(t=>String(t.year)===ui.tYear&&(!ui.tMem||t.lead===ui.tMem||(t.support||[]).includes(ui.tMem))&&(!ui.tSt||tState(t)===ui.tSt)&&(!ui.tGrp||(t.group||'')===ui.tGrp)&&(ui.tScope==='all'||ui.tSt||q||!doneBeforeWk(t))
  &&(!q||[t.name,t.group,t.content,t.result].join(' ').toLowerCase().includes(q))).sort((a,b)=>grpIdx(a.group)-grpIdx(b.group)||(a.deadline||'9').localeCompare(b.deadline||'9'))}
+/* Công tác đã kết thúc (Hoàn thành/Tạm dừng) trước thứ Hai của tuần hiện tại: mặc định ẩn ở tab Công tác trong tuần */
+function doneBeforeWk(t){if(t.status!=='xong'&&t.status!=='dung')return false;const u=lastUpd(t);const d=[t.doneDate||'',(u&&u.date)||''].sort().pop();return !d||d<weekMonday(weekOf(TODAY))}
 function copyTasks(){
  const from=+ui.tYear-1,to=+ui.tYear;const src=db.tasks.filter(t=>+t.year===from&&t.status!=='xong'&&t.status!=='dung');
  if(!src.length)return alert('Năm '+from+' không có công tác nào chưa hoàn thành.');
@@ -412,10 +414,11 @@ function vTasks(){
  const avg=all.length?Math.round(all.reduce((a,t)=>a+num(t.progress),0)/all.length):0;
  return `<div class="ptitle"><b>${esc(db.settings.teamName.toUpperCase())}</b><h3>KẾT QUẢ THỰC HIỆN CÔNG TÁC TRỌNG TÂM NĂM ${ui.tYear}</h3></div>
  <div class="stats noprint">
-  ${[['','Công tác năm '+ui.tYear,all.length,''],['xong','Hoàn thành',c('xong'),' ok'],['dang','Đang triển khai',c('dang'),''],['chua','Chưa triển khai',c('chua'),''],['quahan','Quá hạn',c('quahan'),' bad']].map(([k,l,v,cl])=>`<div class="stat lk${cl}${ui.tSt===k?' sel':''}" onclick="ui.tSt='${k}';ui.tMem='';ui.tQ='';render()" title="Lọc danh sách"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}
+  ${[['','Công tác năm '+ui.tYear,all.length,''],['xong','Hoàn thành',c('xong'),' ok'],['dang','Đang triển khai',c('dang'),''],['chua','Chưa triển khai',c('chua'),''],['quahan','Quá hạn',c('quahan'),' bad']].map(([k,l,v,cl])=>`<div class="stat lk${cl}${ui.tSt===k?' sel':''}" onclick="ui.tSt='${k}';ui.tMem='';ui.tQ='';${k?'':"ui.tScope='all';"}render()" title="Lọc danh sách"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}
   <div class="stat lk" onclick="showProgress(ui.tYear)" title="Xem tiến độ từng công tác"><div class="v">${avg}%</div><div class="l">Tiến độ bình quân</div></div></div>
  <div class="card"><div class="toolbar">
   <label>Năm</label><select onchange="ui.tYear=this.value;render()">${yearOpts(ui.tYear,db.tasks.map(t=>t.year))}</select>
+  <select onchange="ui.tScope=this.value;render()" title="Mặc định chỉ hiện công tác còn thực hiện hoặc kết thúc trong tuần này"><option value="wk"${ui.tScope!=='all'?' selected':''}>Công tác trong tuần này</option><option value="all"${ui.tScope==='all'?' selected':''}>Tất cả công tác năm</option></select>
   ${memSel(ui.tMem,"ui.tMem=this.value;render()")}
   <select onchange="ui.tSt=this.value;render()"><option value="">Tất cả trạng thái</option>${Object.entries(SLB).map(([k,v])=>`<option value="${k}"${ui.tSt===k?' selected':''}>${v}</option>`).join('')}</select>
   <select onchange="ui.tGrp=this.value;render()"><option value="">Tất cả lĩnh vực</option>${GRPS().map((g,i)=>`<option value="${esc(g)}"${ui.tGrp===g?' selected':''}>${ROMAN(i+1)}. ${esc(g)}</option>`).join('')}</select>
@@ -430,7 +433,7 @@ function vTasks(){
   <td><b>${esc(mName(t.lead))}</b>${(t.support||[]).length||t.others?`<div class="mut">${esc([...(t.support||[]).map(mName),t.others].filter(Boolean).join(', '))}</div>`:''}</td>
   <td>${t.deadlineText?esc(t.deadlineText):`<span style="white-space:nowrap">${fd(t.deadline)}</span>`}</td><td>${pBar(t)}</td><td>${stTag(t)}</td>
   <td>${u?`<div class="mut">${fd(u.date)}</div>${nl(u.text)}`:'<span class="mut">—</span>'}</td><td>${nl(t.result)}</td>
-  <td class="acts"><button class="btn s p" onclick="updTask('${t.id}')">Cập nhật</button><button class="btn s" onclick="editTask('${t.id}')">Sửa</button><button class="btn s d" onclick="delTask('${t.id}')">Xóa</button></td></tr>`}).join('')).join('')})()}</table></div></div>`;
+  <td class="acts"><button class="btn s p" onclick="updTask('${t.id}')">Cập nhật</button><button class="btn s" onclick="editTask('${t.id}')">Sửa</button><button class="btn s d" onclick="delTask('${t.id}')">Xóa</button></td></tr>`}).join('')).join('')})()}</table></div>${(()=>{if(ui.tScope==='all'||ui.tSt||ui.tQ)return '';const n=all.filter(t=>doneBeforeWk(t)&&(!ui.tMem||t.lead===ui.tMem||(t.support||[]).includes(ui.tMem))&&(!ui.tGrp||(t.group||'')===ui.tGrp)).length;return n?`<p class="mut noprint" style="margin:8px 0 0">Đang ẩn ${n} công tác đã kết thúc ở các tuần trước. <a href="#" onclick="ui.tScope='all';render();return false">Hiện tất cả</a> hoặc chọn trạng thái để xem.</p>`:''})()}</div>`;
 }
 function xlsTasks(){
  exportXls('CongTacTrongTam_'+ui.tYear,'KẾT QUẢ THỰC HIỆN CÔNG TÁC TRỌNG TÂM NĂM '+ui.tYear,
