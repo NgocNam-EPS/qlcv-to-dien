@@ -387,7 +387,7 @@ function updTask(id){
   {key:'status',label:'Trạng thái',type:'select',options:Object.entries(TST)},{key:'by',label:'Người báo cáo',type:'select',options:memberOpts('--')},
   {key:'text',label:'Tình hình triển khai',type:'textarea',full:true,required:true,ph:'Công việc đã làm, vướng mắc, kiến nghị...'},
   {key:'result',label:'Kết quả thực hiện (cập nhật nếu có)',type:'textarea',full:true}];
- openModal('Cập nhật tình hình: '+t.name,formHtml(fs,{date:TODAY,progress:t.progress,status:t.status==='chua'?'dang':t.status,by:t.lead,result:t.result}),()=>{
+ openModal('Cập nhật tình hình: '+t.name,formHtml(fs,{date:TODAY,progress:t.progress,status:t.status==='chua'?'dang':t.status,by:t.lead,text:(lastUpd(t)||{}).text||'',result:t.result}),()=>{
   const o=readForm(fs);if(!validate(fs,o))return false;o.progress=Math.max(0,Math.min(100,num(o.progress)));
   if(o.status==='xong')o.progress=100;
   t.updates=t.updates||[];t.updates.push({id:uid(),date:o.date,progress:o.progress,text:o.text,by:o.by});
