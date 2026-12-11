@@ -59,6 +59,9 @@ tr:hover td{background:#fafcff}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;white-space:nowrap}
 .tag.ok{background:#e6f4ea;color:var(--ok)}.tag.b{background:#e8f0fe;color:#1a56b8}.tag.g{background:#eceff1;color:#555}.tag.bad{background:#fce8e6;color:var(--bad)}.tag.w{background:#fff3e0;color:#b26a00}
 .sclTr{position:relative;height:16px;background:#eef2f7;border-radius:3px;min-width:280px}.sclTr i{position:absolute;top:3px;height:10px;border-radius:3px;opacity:.9}.sclTr b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#d93025}
+.sclTr u{position:absolute;top:0;bottom:0;width:1px;background:#d5dbe3}.sclLg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 6px;vertical-align:-1px}
+.sclT td{vertical-align:middle}.sclT tr.sclG td{background:#e3ecf7;color:var(--pri);font-weight:700;cursor:pointer;font-size:14px;padding:7px 10px;border-top:2px solid #b9cbe3}.sclT tr.sclG.sxk td{background:#f3e8f7;color:#6a1b9a;border-top-color:#d6b8e3}
+.sclT tr.sclR.first td{border-top:1px solid #c5d0de}.sclT td.pl{font-weight:600;color:#33475b}.sclT tr.on td{background:#eef5ff}.sclT tr.past td:not(.pl){opacity:.55}.sclT td.dt{white-space:nowrap;font-size:13px}
 .sclMo{display:flex;min-width:280px;font-size:11px;font-weight:400;color:var(--mut)}.sclMo span{border-left:1px solid var(--bd);padding-left:3px;overflow:hidden;white-space:nowrap}
 .bar{height:8px;background:#e5e9ef;border-radius:4px;overflow:hidden;min-width:70px}
 .bar>i{display:block;height:100%;background:var(--pri)}
@@ -1099,29 +1102,41 @@ function sclDedup(a){const seen=new Set();return a.filter(s=>{if(!s.start)return
 const sclSort=a=>a.sort((x,y)=>(x.actStart||x.start||'9999').localeCompare(y.actStart||y.start||'9999')||String(x.plant).localeCompare(String(y.plant)));
 function sclNow(T){const lim=addDays(TODAY,90);
  return sclDedup(sclSort((db.scl||[]).filter(s=>{if(T&&s.type!==T)return false;const x=sclSt(s);return x.k==='dang'||x.k==='tre'||(x.k==='sap'&&(s.actStart||s.start)<=lim)||(x.k==='na'&&String(s.year)===String(THIS_YEAR))})))}
-function sclTrack(s,ws,we){const span=dDiff(ws,we)+1,st=s.actStart||s.start,en=s.actEnd||s.end||st;let h='';
+function sclTrack(s,ws,we,grid){const span=dDiff(ws,we)+1,st=s.actStart||s.start,en=s.actEnd||s.end||st;let h='';
  if(st&&en>=ws&&st<=we){const a=st<ws?ws:st,b=en>we?we:en;h=`<i style="left:${dDiff(ws,a)/span*100}%;width:${Math.max((dDiff(a,b)+1)/span*100,0.8)}%;background:${sclC(s.type)}" title="${fd(st)} → ${fd(en)}"></i>`}
- return `<div class="sclTr">${h}${TODAY>=ws&&TODAY<=we?`<b style="left:${dDiff(ws,TODAY)/span*100}%" title="Hôm nay"></b>`:''}</div>`}
-function vSCL(){const L=db.scl||[],v=ui.sclV||'now',T=ui.sclT||'';
+ return `<div class="sclTr">${grid||''}${h}${TODAY>=ws&&TODAY<=we?`<b style="left:${dDiff(ws,TODAY)/span*100}%" title="Hôm nay"></b>`:''}</div>`}
+const SCLG=[['pm','Cụm Phú Mỹ',/phú mỹ|^pm\b/i],['vt','Cụm Vĩnh Tân',/vĩnh tân/i],['md','Cụm Mông Dương',/mông dương/i],['khac','Nhà máy khác',/./],['sxk','Công trình SXK (dịch vụ ngoài)',null]];
+const sclGrp=s=>s.type==='SXK'?'sxk':(SCLG.find(g=>g[2]&&g[2].test(s.plant||''))||['khac'])[0];
+const sclPOrd=p=>{const m=/(\d+(?:\.\d+)?)/.exec(p||'');return m?parseFloat(m[1]):99};
+function sclToggle(g){ui.sclHide=ui.sclHide||{};ui.sclHide[g]=!ui.sclHide[g];render()}
+function vSCL(){const L=db.scl||[],v=ui.sclV||'now',T=ui.sclT||'',H=ui.sclHide||{};
  const years=[...new Set([...L.map(s=>String(s.year)),String(THIS_YEAR)])].sort();
  const now=sclNow(''),dang=now.filter(s=>['dang','tre'].includes(sclSt(s).k)).length,s30=now.filter(s=>{const x=sclSt(s);return x.k==='sap'&&x.d<=30}).length;
  let ws,we;if(v==='now'){ws=THIS_MONTH+'-01';const d=new Date(+THIS_MONTH.slice(0,4),+THIS_MONTH.slice(5,7)+3,0);we=isoOf(d)}else{ws=v+'-01-01';we=v+'-12-31'}
  const span=dDiff(ws,we)+1,months=[];for(let m=ws.slice(0,7);m<=we.slice(0,7);m=addDays(m+'-01',dim(m)).slice(0,7))months.push(m);
+ const grid=months.slice(1).map(m=>`<u style="left:${dDiff(ws,m+'-01')/span*100}%"></u>`).join('');
  const rows=v==='now'?sclNow(T):sclSort(L.filter(s=>String(s.year)===v&&(!T||s.type===T)));
  const yl=v==='now'?L.filter(s=>String(s.year)===String(THIS_YEAR)):L.filter(s=>String(s.year)===v),yy=v==='now'?THIS_YEAR:v;
  const byT=Object.keys(SCLT).map(t=>[t,yl.filter(s=>s.type===t).length]).filter(x=>x[1]);
- const mgr=typeof isMgr==='function'?isMgr():true;
+ const mgr=typeof isMgr==='function'?isMgr():true,nc=mgr?9:8;
+ const groups=SCLG.map(([g,name])=>{const it=rows.filter(s=>sclGrp(s)===g).sort((a,b)=>g==='sxk'?0:(sclPOrd(a.plant)-sclPOrd(b.plant))||String(a.plant).localeCompare(String(b.plant)));
+  return{g,name,it:g==='sxk'?it:it}}).filter(x=>x.it.length);
+ const row=(s,first)=>{const x=sclSt(s),act=x.k==='dang'||x.k==='tre',past=x.k==='qua'||x.k==='xong';
+  return `<tr class="sclR${act?' on':''}${past?' past':''}${first?' first':''}"><td class="pl">${first?esc(s.plant):''}</td><td><b>${esc(s.unit)}</b></td><td>${sclTag(s.type)} ${esc(s.work)}${s.note?`<div class="mut">${esc(s.note)}</div>`:''}</td>
+  <td class="c dt">${s.start?fd(s.start):`<span class="mut">${esc(s.startText||'')}</span>`}${s.end?' → '+fd(s.end):''}${s.actStart||s.actEnd?`<div class="mut">TT: ${fd(s.actStart)}${s.actEnd?' → '+fd(s.actEnd):''}</div>`:''}</td>
+  <td class="c">${sclDays(s)}</td><td><span class="tag ${x.c}">${esc(x.t)}</span></td><td>${sclTrack(s,ws,we,grid)}</td>${mgr?`<td><button class="btn s" onclick="sclEdit('${s.id}')">Sửa</button></td>`:''}</tr>`};
+ const body=groups.map(G=>{const hid=H[G.g],na=G.it.filter(s=>['dang','tre'].includes(sclSt(s).k)).length,ns=G.it.filter(s=>sclSt(s).k==='sap').length;let prev=null;
+  return `<tr class="sclG${G.g==='sxk'?' sxk':''}" onclick="sclToggle('${G.g}')"><td colspan="${nc}">${hid?'▸':'▾'} ${esc(G.name)} <span class="mut">· ${G.it.length} công trình</span>${na?` <span class="tag b">Đang thực hiện ${na}</span>`:''}${ns?` <span class="tag w">Sắp tới ${ns}</span>`:''}</td></tr>`+
+  (hid?'':G.it.map(s=>{const f=G.g==='sxk'||s.plant!==prev;prev=s.plant;return row(s,f)}).join(''))}).join('');
  return `<div class="card" style="margin-bottom:14px"><div class="toolbar"><h3 style="margin:0">Theo dõi lịch SCL, SXK</h3>
   <select style="width:auto" onchange="ui.sclV=this.value;render()"><option value="now">Đang thực hiện &amp; 90 ngày tới</option>${years.map(y=>`<option value="${y}"${y===v?' selected':''}>Cả năm ${y}</option>`).join('')}</select>
   <select style="width:auto" onchange="ui.sclT=this.value;render()"><option value="">Tất cả loại</option>${Object.entries(SCLT).map(([k,x])=>`<option value="${k}"${k===T?' selected':''}>${k} - ${esc(x[0])}</option>`).join('')}</select>
   <span class="tag b">Đang thực hiện: ${dang}</span><span class="tag w">Bắt đầu trong 30 ngày: ${s30}</span><span class="sp"></span>
   ${mgr?`<button class="btn" onclick="sclEdit()">+ Thêm công trình</button><button class="btn" onclick="sclImport()">Nhập từ Excel</button>`:''}<button class="btn" onclick="sclXls()">Xuất Excel</button></div>
- <div class="mut" style="margin:4px 0 8px">Năm ${yy}: ${yl.length} công trình${byT.length?' ('+byT.map(([t,n])=>`${t} ${n}`).join(' · ')+')':''}. Vạch đỏ trên thanh tiến độ là ngày hôm nay.</div>
+ <div class="mut" style="margin:4px 0 8px">Năm ${yy}: ${yl.length} công trình${byT.length?' ('+byT.map(([t,n])=>`${t} ${n}`).join(' · ')+')':''}. ${Object.entries(SCLT).map(([k,x])=>`<span class="sclLg" style="background:${x[1]}"></span>${k}`).join(' ')} · <span class="sclLg" style="background:#d93025;width:2px"></span>Hôm nay · Bấm tên cụm để thu gọn/mở rộng.</div>
  ${!L.length?`<div class="mut">Chưa có dữ liệu lịch SCL, SXK.${mgr?' Bấm <b>Nhập từ Excel</b> và chọn file "Lich SCL, SXK du kien.xlsx".':''}</div>`:!rows.length?`<div class="mut">${v==='now'?'Không có công trình nào đang thực hiện hoặc bắt đầu trong 90 ngày tới.':'Không có công trình nào.'}</div>`:
- `<div class="tw"><table><tr><th class="c">TT</th><th>Loại</th><th>Nhà máy</th><th>Tổ máy</th><th>Công việc</th><th class="c">Bắt đầu</th><th class="c">Kết thúc</th><th class="c">Số ngày</th><th>Trạng thái</th><th style="min-width:280px"><div class="sclMo">${months.map(m=>`<span style="width:${dim(m)/span*100}%">T${+m.slice(5)}${v==='now'?'/'+m.slice(2,4):''}</span>`).join('')}</div></th>${mgr?'<th></th>':''}</tr>
- ${rows.map((s,i)=>{const x=sclSt(s);return `<tr${x.k==='dang'||x.k==='tre'?' style="background:#f3f8ff"':''}><td class="c">${i+1}</td><td>${sclTag(s.type)}</td><td>${esc(s.plant)}</td><td>${esc(s.unit)}</td><td>${esc(s.work)}${s.note?`<div class="mut">${esc(s.note)}</div>`:''}</td>
-  <td class="c" style="white-space:nowrap">${s.start?fd(s.start):esc(s.startText||'')}${s.actStart?`<div class="mut">TT: ${fd(s.actStart)}</div>`:''}</td><td class="c" style="white-space:nowrap">${fd(s.end)}${s.actEnd?`<div class="mut">TT: ${fd(s.actEnd)}</div>`:''}</td><td class="c">${sclDays(s)}</td>
-  <td><span class="tag ${x.c}">${esc(x.t)}</span></td><td>${sclTrack(s,ws,we)}</td>${mgr?`<td><button class="btn s" onclick="sclEdit('${s.id}')">Sửa</button></td>`:''}</tr>`}).join('')}</table></div>`}
+ `<div class="tw"><table class="sclT"><tr><th style="width:120px">Nhà máy</th><th style="width:80px">Tổ máy</th><th>Công việc</th><th class="c" style="width:190px">Thời gian kế hoạch</th><th class="c" style="width:56px">Số ngày</th><th style="width:150px">Trạng thái</th><th style="min-width:300px"><div class="sclMo">${months.map(m=>`<span style="width:${dim(m)/span*100}%">T${+m.slice(5)}${v==='now'?'/'+m.slice(2,4):''}</span>`).join('')}</div></th>${mgr?'<th style="width:50px"></th>':''}</tr>
+ ${body}</table></div>`}
  </div>`}
 const sclFields=()=>[{key:'year',label:'Năm kế hoạch',type:'number',required:true},{key:'type',label:'Loại công trình',type:'select',options:Object.entries(SCLT).map(([k,x])=>[k,k+' - '+x[0]])},
  {key:'plant',label:'Nhà máy / Khách hàng',required:true},{key:'unit',label:'Tổ máy'},{key:'work',label:'Công việc',required:true,full:true},
