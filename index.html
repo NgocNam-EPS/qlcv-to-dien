@@ -390,7 +390,8 @@ function updTask(id){
  openModal('Cập nhật tình hình: '+t.name,formHtml(fs,{date:TODAY,progress:t.progress,status:t.status==='chua'?'dang':t.status,by:t.lead,text:(lastUpd(t)||{}).text||'',result:t.result}),()=>{
   const o=readForm(fs);if(!validate(fs,o))return false;o.progress=Math.max(0,Math.min(100,num(o.progress)));
   if(o.status==='xong')o.progress=100;
-  t.updates=t.updates||[];t.updates.push({id:uid(),date:o.date,progress:o.progress,text:o.text,by:o.by});
+  t.updates=t.updates||[];const wk=weekOf(o.date),wi=((db.weekly[wk]||{}).items||{})[t.id];t.updates=t.updates.filter(x=>x.id!=='w'+wk);if(wi)wi.note=o.text;
+  t.updates.push({id:uid(),date:o.date,progress:o.progress,text:o.text,by:o.by});
   t.progress=o.progress;t.status=o.status;t.result=o.result;if(o.status==='xong'&&!t.doneDate)t.doneDate=o.date;save()},{wide:true});
 }
 function viewTask(id){
@@ -462,7 +463,7 @@ const dlOf=t=>t.deadlineText||fd(t.deadline);
 const prevWk=wk=>weekOf(addDays(weekMonday(wk),-7)),nextWk=wk=>weekOf(addDays(weekMonday(wk),7));
 function weekCands(wk){const ws=weekMonday(wk),we=addDays(ws,6),its=(db.weekly[wk]||{}).items||{};
  return db.tasks.filter(t=>its[t.id]||(t.status!=='dung'&&(!t.start||t.start<=we)&&!(t.status==='xong'&&(!t.doneDate||t.doneDate<ws))&&(t.created||'')<=we&&(+t.year===+ws.slice(0,4)||+t.year===+we.slice(0,4))))}
-function defNote(wk,t){const ws=weekMonday(wk),we=addDays(ws,6);return (t.updates||[]).filter(u=>u.id!=='w'+wk&&u.date>=ws&&u.date<=we).sort((a,b)=>a.date.localeCompare(b.date)).map(u=>u.text).join('\n')}
+function defNote(wk,t){const we=addDays(weekMonday(wk),6);const u=(t.updates||[]).filter(u=>(u.date||'')<=we).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).pop();return u?u.text||'':''}
 function itemOf(wk,t){const it=((db.weekly[wk]||{}).items||{})[t.id];if(it)return it;const pv=((db.weekly[prevWk(wk)]||{}).items||{})[t.id];
  return {inc:pv?pv.inPlan!==false:true,dat:'dat',note:defNote(wk,t),inPlan:t.status!=='xong',plan:planHint(t,nextWk(wk))}}
 function wRec(wk){if(!db.weekly[wk])db.weekly[wk]={items:{},nhanxet:'',dexuat:''};return db.weekly[wk]}
@@ -470,7 +471,8 @@ function wSet(el){const wk=ui.wk,rec=wRec(wk),k=el.dataset.k,tid=el.dataset.t,v=
  if(!tid){rec[k]=v;save();return}
  const t=db.tasks.find(x=>x.id===tid);if(!rec.items[tid])rec.items[tid]={...itemOf(wk,t)};rec.items[tid][k]=v;
  if(k==='note'){t.updates=t.updates||[];const id='w'+wk,u=t.updates.find(x=>x.id===id);const txt=String(v).trim();
-  if(txt){if(u)u.text=txt;else t.updates.push({id,date:addDays(weekMonday(wk),3),progress:num(t.progress),text:txt,by:t.lead})}else if(u)t.updates=t.updates.filter(x=>x.id!==id)}
+  const ws=weekMonday(wk),dt=t.updates.filter(x=>x.id!==id&&x.date>=ws&&x.date<=addDays(ws,6)).map(x=>x.date).concat(addDays(ws,3)).sort().pop();
+  if(txt){if(u){t.updates=t.updates.filter(x=>x!==u);u.text=txt;u.date=dt;t.updates.push(u)}else t.updates.push({id,date:dt,progress:num(t.progress),text:txt,by:t.lead})}else if(u)t.updates=t.updates.filter(x=>x.id!==id)}
  save();if(el.type==='checkbox'||el.tagName==='SELECT')render()}
 function shiftW(k){ui.wk=weekOf(addDays(weekMonday(ui.wk),7*k));render()}
 function planRows(wk){return weekCands(wk).map(t=>({t,it:itemOf(wk,t)})).filter(x=>x.t.status!=='xong'||x.it.inPlan)}
