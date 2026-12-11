@@ -58,6 +58,8 @@ tr:hover td{background:#fafcff}
 .mut{color:var(--mut);font-size:12px}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;white-space:nowrap}
 .tag.ok{background:#e6f4ea;color:var(--ok)}.tag.b{background:#e8f0fe;color:#1a56b8}.tag.g{background:#eceff1;color:#555}.tag.bad{background:#fce8e6;color:var(--bad)}.tag.w{background:#fff3e0;color:#b26a00}
+.sclTr{position:relative;height:16px;background:#eef2f7;border-radius:3px;min-width:280px}.sclTr i{position:absolute;top:3px;height:10px;border-radius:3px;opacity:.9}.sclTr b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#d93025}
+.sclMo{display:flex;min-width:280px;font-size:11px;font-weight:400;color:var(--mut)}.sclMo span{border-left:1px solid var(--bd);padding-left:3px;overflow:hidden;white-space:nowrap}
 .bar{height:8px;background:#e5e9ef;border-radius:4px;overflow:hidden;min-width:70px}
 .bar>i{display:block;height:100%;background:var(--pri)}
 .bar.ok>i{background:var(--ok)}.bar.bad>i{background:var(--bad)}
@@ -244,7 +246,7 @@ function defaultDB(){
  const names=[['Thành viên 1','Tổ trưởng'],['Thành viên 2','Tổ phó'],['Thành viên 3','Tổ phó'],['Thành viên 4','Chuyên viên'],['Thành viên 5','Chuyên viên'],['Thành viên 6','Chuyên viên']];
  return {version:1,
   members:names.map((x,i)=>({id:'m'+(i+1),name:x[0],role:x[1],active:true})),
-  tasks:[],ot:[],schedule:[],emu:{},weekly:{},plans:[],seeded:{},ktkt:ktDef(),
+  tasks:[],ot:[],schedule:[],scl:[],emu:{},weekly:{},plans:[],seeded:{},ktkt:ktDef(),
   settings:{teamName:'Tổ Kỹ thuật điện & IC',dept:'Phòng Kỹ thuật - An toàn',
    otMonth:40,otYear:200,
    taskGroups:['Công tác trọng tâm','Công tác SCL, SXL','Công tác Thi nâng-giữ bậc','Công tác KHCN-Sáng kiến-Sáng tạo','Công tác Chuyên gia nội bộ','Công tác khác (Báo cáo, Tờ trình, ...)'],
@@ -256,7 +258,7 @@ function defaultDB(){
 }
 function load(){
  try{const s=localStorage.getItem(KEY);if(!s)return defaultDB();const d=JSON.parse(s);const def=defaultDB();
-  for(const k of ['members','tasks','ot','schedule'])if(!Array.isArray(d[k]))d[k]=def[k];
+  for(const k of ['members','tasks','ot','schedule','scl'])if(!Array.isArray(d[k]))d[k]=def[k];
   d.emu=d.emu||{};d.weekly=d.weekly||{};d.plans=d.plans||[];d.ktkt=d.ktkt||ktDef();if(!d.ktkt.scPlants){const k=ktDef();d.ktkt.scPlants=k.scPlants;d.ktkt.scCats=k.scCats}d.seeded=d.seeded||{};d.settings=Object.assign(def.settings,d.settings||{});return d;
  }catch(e){alert('Không đọc được dữ liệu đã lưu: '+e.message);return defaultDB()}
 }
@@ -272,6 +274,9 @@ function fixLead(){let ch=0;db.tasks.forEach(t=>{if(t.lead||!t.others)return;con
  SEED_W48.tasks.forEach(t=>{if(!names.has(t.year+'|'+t.name))db.tasks.push(JSON.parse(JSON.stringify(t)))});
  for(const k in SEED_W48.weekly)if(!db.weekly[k])db.weekly[k]=JSON.parse(JSON.stringify(SEED_W48.weekly[k]));
  db.seeded.w48_2026=TODAY;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}})();
+/* Lịch SCL, SXK: không kèm dữ liệu nhập sẵn, Tổ trưởng/Tổ phó dùng nút "Nhập từ Excel" ở Tổng quan */
+const SEED_SCL=[];
+if(seedSCL())try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
 fixLead();
 const GRPS=()=>db.settings.taskGroups||[];
 const grpIdx=g=>{const i=GRPS().indexOf(g||'');return i<0?(g?90:99):i};
@@ -1062,6 +1067,7 @@ function vDash(){
   <div class="stat lk pur" onclick="showProgress('${y}')" title="Xem tiến độ từng công tác"><span class="ic">📈</span><div class="v">${avg}%</div><div class="l">Tiến độ bình quân</div></div>
   <div class="stat lk org" onclick="ui.oMonth=THIS_MONTH;ui.oMem='';go('ot')" title="Xem chi tiết thêm giờ"><span class="ic">🕒</span><div class="v">${otM}h</div><div class="l">Thêm giờ tháng ${fm(THIS_MONTH)}${pend?` · <span style="color:var(--warn)">${pend} chờ duyệt</span>`:''}</div></div>
   <div class="stat lk tea" onclick="showToday()" title="Xem ai có lịch hôm nay"><span class="ic">🧳</span><div class="v">${today.reduce((a,s)=>a+s.members.length,0)}</div><div class="l">Lượt người có lịch hôm nay</div></div></div>
+ ${vSCL()}
  ${vKT()}
  ${!db.lastBackup?'<div class="warnbox">Dữ liệu đang được lưu trong trình duyệt của máy này. Nên vào <b>Thành viên &amp; Cài đặt → Sao lưu dữ liệu</b> định kỳ (mỗi tuần) để tránh mất dữ liệu.</div>':''}
  <div class="grid2">
@@ -1073,6 +1079,98 @@ function vDash(){
   return `<tr><td>${esc(x.name)}</td><td>${esc(x.role)}</td><td class="r">${l.length}</td><td class="r">${l.filter(t=>t.status==='xong').length}</td><td class="r"${l.filter(t=>tState(t)==='quahan').length?' style="color:var(--bad);font-weight:600"':''}>${l.filter(t=>tState(t)==='quahan').length}</td><td class="r">${ts.filter(t=>(t.support||[]).includes(x.id)).length}</td>
   <td class="r">${otHoursOK(x.id,THIS_MONTH)||''}</td><td class="r"${oy>db.settings.otYear?' style="color:var(--bad)"':''}>${oy||''}</td><td class="r">${db.schedule.filter(s=>s.members.includes(x.id)&&s.type==='ct').reduce((a,s)=>a+overlap(s.from,s.to,yS,yE),0)||''}</td><td class="c"><span class="grade g${g}">${g}</span></td></tr>`}).join('')}</table></div></div>`;
 }
+
+/* ================= LỊCH SCL, SXK ================= */
+const SCLT={SCL:['Sửa chữa lớn','#0b5394'],SCTX:['Sửa chữa thường xuyên, tiểu tu, kiểm tra','#2e7d32'],SXK:['Sản xuất khác (dịch vụ ngoài)','#8e24aa'],DM:['Dừng máy xử lý','#e65100'],CTP:['Công trình phụ','#607d8b'],EPC:['EPC','#00838f']};
+const sclC=t=>(SCLT[t]||['','#455a64'])[1];
+const sclTag=t=>`<span class="tag" style="background:${sclC(t)};color:#fff" title="${esc((SCLT[t]||[t])[0])}">${esc(t||'-')}</span>`;
+const dDiff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const h36=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(Math.imul(h,33)+s.charCodeAt(i))>>>0;return h.toString(36)};
+function sclSt(s){const st=s.actStart||s.start,en=s.end;
+ if(s.actEnd)return{k:'xong',t:'Hoàn thành '+fd(s.actEnd),c:'ok'};
+ if(!st)return{k:'na',t:s.startText||'Chưa có lịch',c:'g'};
+ if(st>TODAY){const d=dDiff(TODAY,st);return{k:'sap',t:d===1?'Bắt đầu ngày mai':`Còn ${d} ngày`,c:d<=30?'w':'g',d}}
+ const n=en?dDiff(st,en)+1:0,x=dDiff(st,TODAY)+1;
+ if(!en||en>=TODAY)return{k:'dang',t:'Đang thực hiện'+(n?` · ngày ${x}/${n}`:''),c:'b'};
+ if(s.actStart)return{k:'tre',t:`Quá kế hoạch ${dDiff(en,TODAY)} ngày`,c:'bad'};
+ return{k:'qua',t:'Đã kết thúc (theo KH)',c:'g'}}
+const sclDays=s=>s.start&&s.end?dDiff(s.start,s.end)+1:(s.days||'');
+function sclDedup(a){const seen=new Set();return a.filter(s=>{if(!s.start)return true;const k=[s.plant,s.unit,s.start,s.end].join('|');if(seen.has(k))return false;seen.add(k);return true})}
+const sclSort=a=>a.sort((x,y)=>(x.actStart||x.start||'9999').localeCompare(y.actStart||y.start||'9999')||String(x.plant).localeCompare(String(y.plant)));
+function sclNow(T){const lim=addDays(TODAY,90);
+ return sclDedup(sclSort((db.scl||[]).filter(s=>{if(T&&s.type!==T)return false;const x=sclSt(s);return x.k==='dang'||x.k==='tre'||(x.k==='sap'&&(s.actStart||s.start)<=lim)||(x.k==='na'&&String(s.year)===String(THIS_YEAR))})))}
+function sclTrack(s,ws,we){const span=dDiff(ws,we)+1,st=s.actStart||s.start,en=s.actEnd||s.end||st;let h='';
+ if(st&&en>=ws&&st<=we){const a=st<ws?ws:st,b=en>we?we:en;h=`<i style="left:${dDiff(ws,a)/span*100}%;width:${Math.max((dDiff(a,b)+1)/span*100,0.8)}%;background:${sclC(s.type)}" title="${fd(st)} → ${fd(en)}"></i>`}
+ return `<div class="sclTr">${h}${TODAY>=ws&&TODAY<=we?`<b style="left:${dDiff(ws,TODAY)/span*100}%" title="Hôm nay"></b>`:''}</div>`}
+function vSCL(){const L=db.scl||[],v=ui.sclV||'now',T=ui.sclT||'';
+ const years=[...new Set([...L.map(s=>String(s.year)),String(THIS_YEAR)])].sort();
+ const now=sclNow(''),dang=now.filter(s=>['dang','tre'].includes(sclSt(s).k)).length,s30=now.filter(s=>{const x=sclSt(s);return x.k==='sap'&&x.d<=30}).length;
+ let ws,we;if(v==='now'){ws=THIS_MONTH+'-01';const d=new Date(+THIS_MONTH.slice(0,4),+THIS_MONTH.slice(5,7)+3,0);we=isoOf(d)}else{ws=v+'-01-01';we=v+'-12-31'}
+ const span=dDiff(ws,we)+1,months=[];for(let m=ws.slice(0,7);m<=we.slice(0,7);m=addDays(m+'-01',dim(m)).slice(0,7))months.push(m);
+ const rows=v==='now'?sclNow(T):sclSort(L.filter(s=>String(s.year)===v&&(!T||s.type===T)));
+ const yl=v==='now'?L.filter(s=>String(s.year)===String(THIS_YEAR)):L.filter(s=>String(s.year)===v),yy=v==='now'?THIS_YEAR:v;
+ const byT=Object.keys(SCLT).map(t=>[t,yl.filter(s=>s.type===t).length]).filter(x=>x[1]);
+ const mgr=typeof isMgr==='function'?isMgr():true;
+ return `<div class="card" style="margin-bottom:14px"><div class="toolbar"><h3 style="margin:0">Theo dõi lịch SCL, SXK</h3>
+  <select style="width:auto" onchange="ui.sclV=this.value;render()"><option value="now">Đang thực hiện &amp; 90 ngày tới</option>${years.map(y=>`<option value="${y}"${y===v?' selected':''}>Cả năm ${y}</option>`).join('')}</select>
+  <select style="width:auto" onchange="ui.sclT=this.value;render()"><option value="">Tất cả loại</option>${Object.entries(SCLT).map(([k,x])=>`<option value="${k}"${k===T?' selected':''}>${k} - ${esc(x[0])}</option>`).join('')}</select>
+  <span class="tag b">Đang thực hiện: ${dang}</span><span class="tag w">Bắt đầu trong 30 ngày: ${s30}</span><span class="sp"></span>
+  ${mgr?`<button class="btn" onclick="sclEdit()">+ Thêm công trình</button><button class="btn" onclick="sclImport()">Nhập từ Excel</button>`:''}<button class="btn" onclick="sclXls()">Xuất Excel</button></div>
+ <div class="mut" style="margin:4px 0 8px">Năm ${yy}: ${yl.length} công trình${byT.length?' ('+byT.map(([t,n])=>`${t} ${n}`).join(' · ')+')':''}. Vạch đỏ trên thanh tiến độ là ngày hôm nay.</div>
+ ${!L.length?`<div class="mut">Chưa có dữ liệu lịch SCL, SXK.${mgr?' Bấm <b>Nhập từ Excel</b> và chọn file "Lich SCL, SXK du kien.xlsx".':''}</div>`:!rows.length?`<div class="mut">${v==='now'?'Không có công trình nào đang thực hiện hoặc bắt đầu trong 90 ngày tới.':'Không có công trình nào.'}</div>`:
+ `<div class="tw"><table><tr><th class="c">TT</th><th>Loại</th><th>Nhà máy</th><th>Tổ máy</th><th>Công việc</th><th class="c">Bắt đầu</th><th class="c">Kết thúc</th><th class="c">Số ngày</th><th>Trạng thái</th><th style="min-width:280px"><div class="sclMo">${months.map(m=>`<span style="width:${dim(m)/span*100}%">T${+m.slice(5)}${v==='now'?'/'+m.slice(2,4):''}</span>`).join('')}</div></th>${mgr?'<th></th>':''}</tr>
+ ${rows.map((s,i)=>{const x=sclSt(s);return `<tr${x.k==='dang'||x.k==='tre'?' style="background:#f3f8ff"':''}><td class="c">${i+1}</td><td>${sclTag(s.type)}</td><td>${esc(s.plant)}</td><td>${esc(s.unit)}</td><td>${esc(s.work)}${s.note?`<div class="mut">${esc(s.note)}</div>`:''}</td>
+  <td class="c" style="white-space:nowrap">${s.start?fd(s.start):esc(s.startText||'')}${s.actStart?`<div class="mut">TT: ${fd(s.actStart)}</div>`:''}</td><td class="c" style="white-space:nowrap">${fd(s.end)}${s.actEnd?`<div class="mut">TT: ${fd(s.actEnd)}</div>`:''}</td><td class="c">${sclDays(s)}</td>
+  <td><span class="tag ${x.c}">${esc(x.t)}</span></td><td>${sclTrack(s,ws,we)}</td>${mgr?`<td><button class="btn s" onclick="sclEdit('${s.id}')">Sửa</button></td>`:''}</tr>`}).join('')}</table></div>`}
+ </div>`}
+const sclFields=()=>[{key:'year',label:'Năm kế hoạch',type:'number',required:true},{key:'type',label:'Loại công trình',type:'select',options:Object.entries(SCLT).map(([k,x])=>[k,k+' - '+x[0]])},
+ {key:'plant',label:'Nhà máy / Khách hàng',required:true},{key:'unit',label:'Tổ máy'},{key:'work',label:'Công việc',required:true,full:true},
+ {key:'start',label:'Bắt đầu (kế hoạch)',type:'date'},{key:'end',label:'Kết thúc (kế hoạch)',type:'date'},
+ {key:'startText',label:'Thời gian dự kiến (khi chưa có ngày cụ thể)',ph:'VD: Dự kiến tháng 11-12',full:true},
+ {key:'actStart',label:'Bắt đầu thực tế',type:'date'},{key:'actEnd',label:'Kết thúc thực tế',type:'date'},{key:'note',label:'Ghi chú, tình hình thực hiện',type:'textarea',full:true}];
+function sclEdit(id){if(typeof isMgr==='function'&&!isMgr())return deny('sửa lịch SCL, SXK');
+ const s=id?(db.scl||[]).find(x=>x.id===id):null,fs=sclFields();
+ openModal(s?'Sửa công trình SCL, SXK':'Thêm công trình SCL, SXK',formHtml(fs,s||{year:THIS_YEAR,type:'SCL'})+(s&&s.src==='xls'?'<p class="mut">Công trình này nhập từ Excel. Khi nhập lại file Excel, lịch kế hoạch sẽ lấy theo file; ngày thực tế và ghi chú được giữ lại.</p>':''),()=>{
+  const o=readForm(fs);if(!validate(fs,o))return false;if(o.start&&o.end&&o.end<o.start){alert('Ngày kết thúc phải sau ngày bắt đầu.');return false}
+  if(o.actStart&&o.actEnd&&o.actEnd<o.actStart){alert('Ngày kết thúc thực tế phải sau ngày bắt đầu thực tế.');return false}
+  o.days=o.start&&o.end?dDiff(o.start,o.end)+1:'';db.scl=db.scl||[];
+  if(s)Object.assign(s,o);else db.scl.push({id:'scl_'+uid(),src:'tay',...o});save()},
+  {extra:s?`<button class="btn d" onclick="sclDel('${s.id}')">Xóa</button>`:''})}
+function sclDel(id){const s=(db.scl||[]).find(x=>x.id===id);if(!s||!confirm(`Xóa công trình "${s.plant} ${s.unit} - ${s.work}"?`))return;db.scl=db.scl.filter(x=>x.id!==id);save();closeModal();render()}
+function sclXls(){const v=ui.sclV||'now',T=ui.sclT||'';const rows=v==='now'?sclNow(T):sclSort((db.scl||[]).filter(s=>String(s.year)===v&&(!T||s.type===T)));
+ exportXls('Lich_SCL_SXK_'+(v==='now'?TODAY:v),'LỊCH SCL, SXK '+(v==='now'?'ĐANG THỰC HIỆN VÀ 90 NGÀY TỚI (tính từ '+fd(TODAY)+')':'NĂM '+v),
+  ['TT','Loại','Nhà máy/Khách hàng','Tổ máy','Công việc','Bắt đầu (KH)','Kết thúc (KH)','Số ngày','Bắt đầu thực tế','Kết thúc thực tế','Trạng thái','Ghi chú'],
+  rows.map((s,i)=>[i+1,s.type,s.plant,s.unit,s.work,s.start?fd(s.start):(s.startText||''),fd(s.end),sclDays(s)===''?'':sclDays(s),fd(s.actStart),fd(s.actEnd),sclSt(s).t,s.note||'']))}
+/* Đọc sheet "Năm YYYY" của file Lịch SCL, SXK dự kiến: A Phân loại, C Nhà máy, D Tổ máy, E Công việc, F-G Bắt đầu/Kết thúc, H Số ngày */
+function sclParse(Y,rows){const cl=v=>String(v??'').normalize('NFC').replace(/\s+/g,' ').trim();
+ const dt=v=>{if(typeof v==='number'&&v>20000&&v<80000)return new Date(Math.round((Math.floor(v)-25569)*864e5)).toISOString().slice(0,10);const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(cl(v));return m?`${m[3]}-${pad(m[2])}-${pad(m[1])}`:''};
+ let sec=0,plant='',unit='';const out=[],cnt={};
+ for(const r of rows){if(!r)continue;const b=cl(r[1]);
+  if(/^(I|II|III|IV|V)\s*\./.test(b)){sec=/sxk/i.test(b)?2:1;plant='';unit='';continue}
+  if(!sec)continue;const e=cl(r[4]);if(!e)continue;const c=cl(r[2]),d=cl(r[3]);
+  if(c){plant=c;unit=d}else if(d)unit=d;
+  const type=cl(r[0]).toUpperCase()||(sec===2?'SXK':'SCL'),start=dt(r[5]),end=dt(r[6]);
+  const days=!start?'':typeof r[7]==='number'?r[7]:(end?dDiff(start,end)+1:'');
+  const key=[Y,plant,unit,e].join('|');cnt[key]=(cnt[key]||0)+1;
+  out.push({id:'scl'+Y+'_'+h36(key)+(cnt[key]>1?'_'+cnt[key]:''),year:Y,type,plant,unit,work:e,start,end,startText:start?'':cl(r[5]),days,src:'xls'})}
+ return out}
+function sclLib(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+ s.onload=()=>ok(window.XLSX);s.onerror=()=>no(new Error('Không tải được thư viện đọc Excel (cần kết nối Internet).'));document.head.appendChild(s)})}
+function sclFromWb(X,wb){const items=[];wb.SheetNames.forEach((n,k)=>{const m=/^Năm (\d{4})\s*$/.exec(n.normalize('NFC'));if(!m||+m[1]<THIS_YEAR-1)return;
+ const h=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets[k];if(h&&h.Hidden)return;
+ items.push(...sclParse(+m[1],X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,blankrows:false})))});return items}
+function sclMerge(items){const ys=new Set(items.map(s=>s.year)),old=new Map((db.scl||[]).map(s=>[s.id,s]));
+ db.scl=(db.scl||[]).filter(s=>!(s.src==='xls'&&ys.has(s.year)));
+ items.forEach(n=>{const o=old.get(n.id);if(o)['actStart','actEnd','note'].forEach(k=>{if(o[k])n[k]=o[k]});db.scl.push(n)})}
+function sclImport(){if(typeof isMgr==='function'&&!isMgr())return deny('nhập lịch SCL, SXK');
+ const i=document.createElement('input');i.type='file';i.accept='.xlsx,.xlsm,.xls';i.onchange=async()=>{const f=i.files[0];if(!f)return;
+ try{const X=await sclLib();const items=sclFromWb(X,X.read(await f.arrayBuffer(),{type:'array'}));
+  if(!items.length)return alert('Không tìm thấy sheet "Năm '+THIS_YEAR+'" (hoặc các năm khác) có dữ liệu trong file.');
+  const ys=[...new Set(items.map(s=>s.year))].sort();
+  if(!confirm(`Nhập lịch SCL, SXK từ file "${f.name}":\n${ys.map(y=>`  Năm ${y}: ${items.filter(s=>s.year===y).length} công trình`).join('\n')}\n\nLịch đã nhập từ Excel trước đây của các năm này sẽ được thay bằng lịch trong file. Ngày thực tế và ghi chú đã cập nhật trong ứng dụng được giữ lại. Công trình thêm tay không bị ảnh hưởng.`))return;
+  sclMerge(items);save();render();alert('Đã nhập '+items.length+' công trình.')}catch(e){alert('Lỗi đọc file: '+e.message)}};i.click()}
+function seedSCL(){if(db.seeded.scl1||!SEED_SCL.length)return false;db.scl=db.scl||[];const ids=new Set(db.scl.map(s=>s.id));
+ SEED_SCL.forEach(s=>{if(!ids.has(s.id))db.scl.push({...s})});db.seeded.scl1=TODAY;return true}
 
 /* ================= 6. CÀI ĐẶT ================= */
 function grpSet(i,v){v=v.trim();if(!v)return render();const G=db.settings.taskGroups,old=G[i];G[i]=v;[...db.tasks,...db.plans].forEach(x=>{if(x.group===old)x.group=v});save();render()}
@@ -1174,18 +1272,18 @@ async function loadFB(cfg){
  }}
 
 /* ---- Chia dữ liệu thành từng mục để nhiều người cùng sửa ---- */
-const U_ARR=['tasks','ot','schedule','plans'],U_MAP=['emu','weekly'],ADM_DOCS=['members','settings'];
+const U_ARR=['tasks','ot','schedule','plans','scl'],U_MAP=['emu','weekly'],ADM_DOCS=['members','settings'];
 function toUnits(d){const u={members:JSON.stringify(d.members),settings:JSON.stringify(d.settings),seeded:JSON.stringify(d.seeded||{})};
  const {weeks,...kc}=d.ktkt||{};u.ktcfg=JSON.stringify(kc);for(const w in weeks||{})u['ktw~'+w]=JSON.stringify(weeks[w]);
  U_ARR.forEach(k=>(d[k]||[]).forEach(x=>{u[k+'~'+x.id]=JSON.stringify(x)}));
  U_MAP.forEach(k=>{for(const key in d[k]||{})u[k+'~'+key]=JSON.stringify(d[k][key])});return u}
-function fromUnits(u,ord){const d={tasks:[],ot:[],schedule:[],plans:[],emu:{},weekly:{},ktkt:{weeks:{}}};
+function fromUnits(u,ord){const d={tasks:[],ot:[],schedule:[],scl:[],plans:[],emu:{},weekly:{},ktkt:{weeks:{}}};
  const ids=Object.keys(u).sort((a,b)=>(ord[a]||0)-(ord[b]||0));
  for(const id of ids){let v;try{v=JSON.parse(u[id])}catch(e){continue}const i=id.indexOf('~');
   if(i<0){if(id==='ktcfg')Object.assign(d.ktkt,v);else d[id]=v;continue}
   const k=id.slice(0,i),key=id.slice(i+1);if(k==='ktw')d.ktkt.weeks[key]=v;else if(U_ARR.includes(k))d[k].push(v);else if(U_MAP.includes(k))d[k][key]=v}
  return d}
-function normDB(d){const def=defaultDB();for(const k of ['members','tasks','ot','schedule'])if(!Array.isArray(d[k]))d[k]=def[k];
+function normDB(d){const def=defaultDB();for(const k of ['members','tasks','ot','schedule','scl'])if(!Array.isArray(d[k]))d[k]=def[k];
  d.emu=d.emu||{};d.weekly=d.weekly||{};d.plans=d.plans||[];if(!d.ktkt||!d.ktkt.groups){const k=ktDef();d.ktkt=Object.assign(k,d.ktkt||{});d.ktkt.weeks=d.ktkt.weeks||{}}
  if(!d.ktkt.scPlants){const k=ktDef();d.ktkt.scPlants=k.scPlants;d.ktkt.scCats=k.scCats}d.seeded=d.seeded||{};d.settings=Object.assign(def.settings,d.settings||{});return d}
 function applyCloud(){const lb=db.lastBackup;db=normDB(fromUnits(CL,CLO));db.lastBackup=localStorage.getItem(KEY+'_LB_ONLINE')||lb;migrateMembers();
@@ -1210,7 +1308,7 @@ function startListen(){let first=true;setSync('dang');
  UNSUB=FB.listen(ch=>{ch.forEach(c=>{if(c.type==='removed'){delete CL[c.id];delete CLO[c.id]}else{CL[c.id]=c.data.v;CLO[c.id]=c.data.o||0}});
   if(first){first=false;FB_READY=true;setSync('ok');
    if(!Object.keys(CL).length)return cloudEmpty();
-   if(!applyCloud())return;hideLogin();if(isAdmin())pushAcl();render();return}
+   if(!applyCloud())return;hideLogin();if(isAdmin()){pushAcl();if(seedSCL())save()}render();return}
   if(document.getElementById('modal').classList.contains('show')){REMOTE_PENDING=true;return}
   if(applyCloud())render()},
  e=>{setSync('loi',e.message);if(first)showLogin(e.code==='permission-denied'?'Tài khoản này chưa có quyền truy cập dữ liệu chung (chưa có trong danh sách tổ). Báo Tổ trưởng.':'Lỗi kết nối dữ liệu: '+fbErr(e),true)})}
