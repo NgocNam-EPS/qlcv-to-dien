@@ -1100,7 +1100,7 @@ function sclSt(s){const st=s.actStart||s.start,en=s.end;
  if(s.actStart)return{k:'tre',t:`Quá kế hoạch ${dDiff(en,TODAY)} ngày`,c:'bad'};
  return{k:'qua',t:'Đã kết thúc (theo KH)',c:'g'}}
 const sclDays=s=>s.start&&s.end?dDiff(s.start,s.end)+1:(s.days||'');
-function sclDedup(a){const seen=new Set();return a.filter(s=>{if(!s.start)return true;const k=[s.plant,s.unit,s.start,s.end].join('|');if(seen.has(k))return false;seen.add(k);return true})}
+function sclDedup(a){const seen=new Set(),keep=new Set([...a].sort((x,y)=>(+y.year||0)-(+x.year||0)).filter(s=>{if(!s.start)return true;const k=[s.plant,s.unit,s.type,s.start].join('|');if(seen.has(k))return false;seen.add(k);return true}));return a.filter(s=>keep.has(s))}
 const sclSort=a=>a.sort((x,y)=>(x.actStart||x.start||'9999').localeCompare(y.actStart||y.start||'9999')||String(x.plant).localeCompare(String(y.plant)));
 function sclNow(T){const lim=addDays(TODAY,90);
  return sclDedup(sclSort((db.scl||[]).filter(s=>{if(T&&s.type!==T)return false;const x=sclSt(s);return x.k==='dang'||x.k==='tre'||(x.k==='sap'&&(s.actStart||s.start)<=lim)||(x.k==='na'&&String(s.year)===String(THIS_YEAR))})))}
