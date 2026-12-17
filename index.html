@@ -852,6 +852,42 @@ function emuSave(){const m=ui.eMonth,e=emuM(m);if(e.locked)return;const ks=Objec
  ks.forEach(k=>{const mid=k.slice(m.length+1);e.rows[mid]=EMU_D[k];delete EMU_D[k]});save();render();alert('Đã lưu điểm thi đua tháng '+fm(m)+' ('+ks.length+' người).')}
 function emuCancel(){const m=ui.eMonth;if(!emuDirty(m)||!confirm('Bỏ các điểm vừa nhập chưa lưu?'))return;Object.keys(EMU_D).filter(k=>k.startsWith(m+'|')).forEach(k=>delete EMU_D[k]);render()}
 window.addEventListener('beforeunload',ev=>{if(Object.keys(EMU_D).length){ev.preventDefault();ev.returnValue=''}});
+
+/* ---- Nhập kết quả xét thưởng tháng từ file Excel (.xlsx) của Phòng ---- */
+async function xlsxRead(buf){
+ const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Không phải file .xlsx');
+ const n=dv.getUint16(e+10,true);let o=dv.getUint32(e+16,true);const F={};
+ for(let i=0;i<n;i++){const meth=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
+  const name=new TextDecoder().decode(u.subarray(o+46,o+46+nl));F[name]={meth,cs,lo};o+=46+nl+xl+cl}
+ const get=async name=>{const f=F[name];if(!f)return null;const lo=f.lo,st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(st,st+f.cs);
+  if(f.meth===0)return new TextDecoder().decode(raw);const ds=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(ds).text()};
+ const P=t=>new DOMParser().parseFromString(t,'application/xml'),T=(el,tag)=>[...el.getElementsByTagName(tag)];
+ const ss=(await get('xl/sharedStrings.xml'))?T(P(await get('xl/sharedStrings.xml')),'si').map(si=>T(si,'t').map(t=>t.textContent).join('')):[];
+ const rels={};T(P(await get('xl/_rels/workbook.xml.rels')),'Relationship').forEach(r=>rels[r.getAttribute('Id')]=r.getAttribute('Target'));
+ const out=[];for(const sh of T(P(await get('xl/workbook.xml')),'sheet')){
+  const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');let tg=rels[rid]||'';tg=tg.startsWith('/')?tg.slice(1):'xl/'+tg;
+  const x=await get(tg);if(!x)continue;const rows=[];
+  T(P(x),'row').forEach(r=>{const row=[];T(r,'c').forEach(c=>{const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d+/g,'')].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1,t=c.getAttribute('t'),v=T(c,'v')[0];
+   row[col]=t==='s'?ss[+(v?.textContent)]:t==='inlineStr'?T(c,'t').map(z=>z.textContent).join(''):v?v.textContent:''});rows.push(row)});
+  out.push({name:sh.getAttribute('name'),hidden:!!sh.getAttribute('state')&&sh.getAttribute('state')!=='visible',rows})}
+ return out}
+function emuImportPick(){const i=document.createElement('input');i.type='file';i.accept='.xlsx';i.onchange=()=>i.files[0]&&emuImportFile(i.files[0]);i.click()}
+async function emuImportFile(file){let sheets;try{sheets=await xlsxRead(await file.arrayBuffer())}catch(err){return alert('Không đọc được file: '+err.message)}
+ const key=s=>unacc(s).toLowerCase().replace(/\s+/g,' ').trim(),mem={};db.members.forEach(x=>mem[key(x.name)]=x);
+ const C=db.settings.criteria,maxT=C.reduce((a,c)=>a+num(c.max),0),G=db.settings.grades.map(g=>g.code),plan={};
+ const vis={};[...sheets.filter(s=>!s.hidden),...sheets.filter(s=>s.hidden)].forEach(sh=>{const title=(sh.rows.flat().find(v=>/TH[AÁ]NG\s*\d{1,2}\s*\/\s*\d{4}/i.test(String(v||'')))||'');const mm=String(title).match(/TH[AÁ]NG\s*(\d{1,2})\s*\/\s*(\d{4})/i);if(!mm)return;
+  const m=mm[2]+'-'+pad(+mm[1]);if(m>=TODAY.slice(0,7))return;if(sh.hidden&&(vis[m]||!vis[mm[2]]))return;if(!sh.hidden)vis[m]=vis[mm[2]]=1;let hr=sh.rows.findIndex(r=>r&&r.some(v=>/h[oọ].*t[eê]n/i.test(String(v||''))));if(hr<0)return;const h=sh.rows[hr].map(v=>key(v));
+  const ci=re=>h.findIndex(v=>re.test(v||'')),cN=ci(/ho.*ten/),cG=ci(/muc thuong|xep loai/),cS=ci(/diem/),cNote=ci(/de nghi|ghi chu|ly do/);
+  sh.rows.slice(hr+1).forEach(r=>{const x=r&&mem[key(r[cN])];if(!x)return;const g=String(r[cG]||'').trim().toUpperCase();if(!G.includes(g))return;
+   (plan[m]=plan[m]||{})[x.id]={g,sc:cS>=0&&r[cS]!==''&&!isNaN(+r[cS])?+r[cS]:null,note:cNote>=0?String(r[cNote]||'').trim():''}})});
+ const ms=Object.keys(plan).sort(),skip=ms.filter(m=>db.emu[m]&&(db.emu[m].locked||Object.values(db.emu[m].rows||{}).some(r=>emuCalc(r).g))),todo=ms.filter(m=>!skip.includes(m));
+ if(!todo.length)return alert('Không có tháng nào để nhập (chỉ nhập các tháng trước tháng hiện tại).'+(skip.length?' Các tháng đã có điểm: '+skip.map(fm).join(', '):''));
+ if(!confirm('Nhập kết quả xét thưởng các tháng: '+todo.map(fm).join(', ')+'.\n'+(skip.length?'Bỏ qua các tháng đã có điểm hoặc đã khóa: '+skip.map(fm).join(', ')+'.\n':'')+'Các tháng nhập vào sẽ được khóa. Tiếp tục?'))return;
+ todo.forEach(m=>{const e=emuM(m);Object.entries(plan[m]).forEach(([mid,d])=>{const r=emuRow(m,mid);
+  if(d.sc!=null&&maxT){C.forEach(c=>r.s[c.id]=Math.round(num(c.max)*d.sc/maxT*2)/2);r.bonus='';r.penalty=''}
+  r.grade=emuCalc({...r,grade:''}).g===d.g?'':d.g;if(d.note)r.note=d.note});e.locked=true;e.lockedAt=TODAY;});
+ Object.keys(EMU_D).forEach(k=>{if(todo.some(m=>k.startsWith(m+'|')))delete EMU_D[k]});save();render();
+ alert('Đã nhập '+todo.length+' tháng: '+todo.map(fm).join(', ')+'.')}
 function emuSet(el){
  const m=ui.eMonth,mid=el.dataset.m,k=el.dataset.k,r=emuDraft(m,mid);let v=el.value;
  if(el.type==='number'&&v!==''){v=num(v);const c=db.settings.criteria.find(c=>c.id===k);if(c&&v>c.max){v=c.max;el.value=v}if(v<0){v=0;el.value=0}}
@@ -882,7 +918,7 @@ function vEmu(){
   <td><input style="width:100%;min-width:140px" value="${esc(r.note??'')}" data-m="${x.id}" data-k="note" onchange="emuSet(this)"${L}></td>
   <td class="mut noprint" style="min-width:180px">${refTxt(refInfo(x.id,m))}</td></tr>`}).join('')}</table></div>
  <p class="mut">Thang xếp loại: ${G.map(g=>`<b>${g.code}</b> (${esc(g.name)}): từ ${g.min} điểm`).join('; ')}. Tổng hợp tháng: ${G.map(g=>`${g.code}: ${cnt[g.code]||0}`).join(', ')}. Có thể chọn xếp loại khác "Tự động" khi Tổ họp thống nhất.</p></div>
- <div class="card"><div class="toolbar"><h3 style="margin:0">Tổng hợp xếp loại năm</h3><select onchange="ui.eYear=this.value;render()">${yearOpts(ui.eYear,Object.keys(db.emu).map(k=>k.slice(0,4)))}</select><span class="sp"></span><button class="btn" onclick="xlsEmuYear()">Xuất Excel năm</button></div>
+ <div class="card"><div class="toolbar"><h3 style="margin:0">Tổng hợp xếp loại năm</h3><select onchange="ui.eYear=this.value;render()">${yearOpts(ui.eYear,Object.keys(db.emu).map(k=>k.slice(0,4)))}</select><span class="sp"></span><button class="btn" onclick="emuImportPick()" title="Nhập kết quả xét thưởng tháng từ file Excel của Phòng">Nhập từ Excel</button><button class="btn" onclick="xlsEmuYear()">Xuất Excel năm</button></div>
  <div class="tw"><table><tr><th>Họ tên</th>${months.map((x,i)=>`<th class="c">T${i+1}</th>`).join('')}${G.map(g=>`<th class="c">Số tháng ${g.code}</th>`).join('')}<th class="c">Điểm TB</th></tr>
  ${db.members.filter(x=>x.active||months.some(mm=>db.emu[mm]?.rows[x.id])).map(x=>{const cs=months.map(mm=>emuCalc(db.emu[mm]?.rows[x.id]));const sc=cs.filter(c=>c.tot!=null);
   return `<tr><td>${esc(x.name)}</td>${cs.map(c=>`<td class="c"><span class="grade g${c.g}" style="font-size:13px">${c.g}</span></td>`).join('')}${G.map(g=>`<td class="c">${cs.filter(c=>c.g===g.code).length||''}</td>`).join('')}<td class="c">${sc.length?r2(sc.reduce((a,c)=>a+c.tot,0)/sc.length):''}</td></tr>`}).join('')}</table></div></div>`;
@@ -1404,7 +1440,7 @@ guard('delSch',id=>canEdit()&&(isMgr()||mineS(sById(id))),'xóa lịch của ng�
 guard('dupSch',id=>canEdit()&&(isMgr()||mineS(sById(id))),'nhân bản lịch của người khác');
 guard('cellClick',(mid)=>canEdit()&&(isMgr()||mid===CUR.mid||db.schedule.some(s=>s.members.includes(mid)&&s.members.includes(CUR.mid))),'thêm/sửa lịch của người khác');
 guard('wSet',el=>canEdit()&&(el.dataset.t?(isMgr()||mineT(tById(el.dataset.t))):isMgr()),'sửa báo cáo tuần của công tác không do mình phụ trách');
-guard('emuSet',el=>canEdit()&&(isMgr()||(el.dataset.m===CUR.mid&&el.dataset.k!=='grade')),'chấm điểm thi đua của người khác (chỉ Tổ trưởng/Tổ phó hiệu chỉnh)');['emuFill','emuSave'].forEach(n=>guard(n,()=>canEdit(),'chấm điểm thi đua'));guard('emuLock',()=>isAdmin(),'khóa/mở khóa bảng thi đua (chỉ Tổ trưởng)');
+guard('emuSet',el=>canEdit()&&(isMgr()||(el.dataset.m===CUR.mid&&el.dataset.k!=='grade')),'chấm điểm thi đua của người khác (chỉ Tổ trưởng/Tổ phó hiệu chỉnh)');['emuFill','emuSave'].forEach(n=>guard(n,()=>canEdit(),'chấm điểm thi đua'));guard('emuImportPick',()=>isAdmin(),'nhập kết quả thi đua từ Excel (chỉ Tổ trưởng)');guard('emuLock',()=>isAdmin(),'khóa/mở khóa bảng thi đua (chỉ Tổ trưởng)');
 ['ktSet','ktConfig'].forEach(n=>guard(n,()=>isMgr(),'nhập chỉ tiêu KT-KT/sự cố'));
 ['editPlan','delPlan','plCopyPrev','plToTasks'].forEach(n=>guard(n,()=>isMgr(),'lập/sửa kế hoạch (chỉ Tổ trưởng/Tổ phó)'));
 {const f=window.resetAll;window.resetAll=function(){if(!CUR.offline&&prompt('CẢNH BÁO: đang dùng dữ liệu chung. Thao tác này XÓA dữ liệu của CẢ TỔ trên mạng.\nGõ XOA để xác nhận:')!=='XOA')return;return f.apply(this,arguments)}}
