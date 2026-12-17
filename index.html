@@ -919,16 +919,20 @@ function vEmu(){
   <td class="mut noprint" style="min-width:180px">${refTxt(refInfo(x.id,m))}</td></tr>`}).join('')}</table></div>
  <p class="mut">Thang xếp loại: ${G.map(g=>`<b>${g.code}</b> (${esc(g.name)}): từ ${g.min} điểm`).join('; ')}. Tổng hợp tháng: ${G.map(g=>`${g.code}: ${cnt[g.code]||0}`).join(', ')}. Có thể chọn xếp loại khác "Tự động" khi Tổ họp thống nhất.</p></div>
  <div class="card"><div class="toolbar"><h3 style="margin:0">Tổng hợp xếp loại năm</h3><select onchange="ui.eYear=this.value;render()">${yearOpts(ui.eYear,Object.keys(db.emu).map(k=>k.slice(0,4)))}</select><span class="sp"></span><button class="btn" onclick="emuImportPick()" title="Nhập kết quả xét thưởng tháng từ file Excel của Phòng">Nhập từ Excel</button><button class="btn" onclick="xlsEmuYear()">Xuất Excel năm</button></div>
- <div class="tw"><table><tr><th>Họ tên</th>${months.map((x,i)=>`<th class="c">T${i+1}</th>`).join('')}${G.map(g=>`<th class="c">Số tháng ${g.code}</th>`).join('')}<th class="c">Điểm TB</th></tr>
+ <div class="tw"><table><tr><th>Họ tên</th>${months.map((x,i)=>`<th class="c">T${i+1}</th>`).join('')}${G.map(g=>`<th class="c">Số tháng ${g.code}</th>`).join('')}<th class="c">Điểm TB</th><th class="c" title="Đếm theo Ghi chú của tháng có ghi KK x%, K x% hoặc Đề xuất x%">Thưởng KK</th></tr>
  ${db.members.filter(x=>x.active||months.some(mm=>db.emu[mm]?.rows[x.id])).map(x=>{const cs=months.map(mm=>emuCalc(db.emu[mm]?.rows[x.id]));const sc=cs.filter(c=>c.tot!=null);
-  return `<tr><td>${esc(x.name)}</td>${cs.map(c=>`<td class="c"><span class="grade g${c.g}" style="font-size:13px">${c.g}</span></td>`).join('')}${G.map(g=>`<td class="c">${cs.filter(c=>c.g===g.code).length||''}</td>`).join('')}<td class="c">${sc.length?r2(sc.reduce((a,c)=>a+c.tot,0)/sc.length):''}</td></tr>`}).join('')}</table></div></div>`;
+  return `<tr><td>${esc(x.name)}</td>${cs.map(c=>`<td class="c"><span class="grade g${c.g}" style="font-size:13px">${c.g}</span></td>`).join('')}${G.map(g=>`<td class="c">${cs.filter(c=>c.g===g.code).length||''}</td>`).join('')}<td class="c">${sc.length?r2(sc.reduce((a,c)=>a+c.tot,0)/sc.length):''}</td><td class="c">${(kk=>kk.length?`<b>${kk.length}</b><div class="mut" style="font-size:11px">${kk.map(k=>`<span title="${esc(k.note)}">${k.t}${k.pct?': '+esc(k.pct):''}</span>`).join(', ')}</div>`:'')(emuKKYear(x.id,months))}</td></tr>`}).join('')}</table></div></div>`;
 }
 function xlsEmu(){const m=ui.eMonth,e=emuM(m),C=db.settings.criteria;
  exportXls('ThiDua_'+m,'BẢNG ĐÁNH GIÁ, XÉT THI ĐUA THÁNG '+fm(m),['TT','Họ tên','Chức vụ',...C.map(c=>`${c.name} (${c.max})`),'Điểm cộng','Điểm trừ','Tổng điểm','Xếp loại','Ghi chú'],
   db.members.filter(x=>x.active||e.rows[x.id]).map((x,i)=>{const r=e.rows[x.id]||{s:{}},c=emuCalc(e.rows[x.id]);return[i+1,x.name,x.role,...C.map(k=>r.s[k.id]===''||r.s[k.id]==null?'':num(r.s[k.id])),r.bonus===''||r.bonus==null?'':num(r.bonus),r.penalty===''||r.penalty==null?'':num(r.penalty),c.tot??'',c.g,r.note||'']}))}
+/* Thưởng khuyến khích: nhận từ Ghi chú của tháng, ví dụ "KK 10%: ...", "K10%", "Đề xuất 15% ..." */
+function emuKK(r){const n=String(r&&r.note||'');if(!n)return null;const u=(typeof unacc==='function'?unacc(n):n).toLowerCase();
+ if(!/\bkk\b|\bk\s*\d+([.,]\d+)?\s*%|khuyen khich|de xuat\s*\d+([.,]\d+)?\s*%/.test(u))return null;const p=u.match(/(\d+(?:[.,]\d+)?)\s*%/);return{pct:p?p[1].replace(',','.')+'%':'',note:n}}
+function emuKKYear(mid,ms){return ms.map((mm,i)=>{const k=emuKK(db.emu[mm]?.rows[mid]);return k?{t:'T'+(i+1),...k}:null}).filter(Boolean)}
 function xlsEmuYear(){const y=ui.eYear,ms=[...Array(12)].map((_,i)=>y+'-'+pad(i+1)),G=sortedGrades();
- exportXls('ThiDua_Nam'+y,'TỔNG HỢP XẾP LOẠI THI ĐUA NĂM '+y,['Họ tên',...ms.map((_,i)=>'T'+(i+1)),...G.map(g=>'Số tháng '+g.code)],
-  db.members.map(x=>{const cs=ms.map(mm=>emuCalc(db.emu[mm]?.rows[x.id]).g);return[x.name,...cs,...G.map(g=>cs.filter(c=>c===g.code).length)]}))}
+ exportXls('ThiDua_Nam'+y,'TỔNG HỢP XẾP LOẠI THI ĐUA NĂM '+y,['Họ tên',...ms.map((_,i)=>'T'+(i+1)),...G.map(g=>'Số tháng '+g.code),'Số lần thưởng KK','Chi tiết thưởng KK'],
+  db.members.map(x=>{const cs=ms.map(mm=>emuCalc(db.emu[mm]?.rows[x.id]).g),kk=emuKKYear(x.id,ms);return[x.name,...cs,...G.map(g=>cs.filter(c=>c===g.code).length),kk.length||'',kk.map(k=>k.t+(k.pct?' ('+k.pct+')':'')+': '+k.note).join('\n')]}))}
 
 /* ================= CHỈ TIÊU KINH TẾ - KỸ THUẬT (nhập hàng tuần) ================= */
 function ktDef(){
